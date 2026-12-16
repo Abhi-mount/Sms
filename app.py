@@ -20,52 +20,107 @@ from flask_wtf.csrf import CSRFProtect
 
 from database import db, SMSLink, LinkVisit
 
+
+# Load local environment variables
 load_dotenv()
 
 app = Flask(__name__)
 
+
+# ----------------------------------
+# APPLICATION CONFIGURATION
+# ----------------------------------
+
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
-app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL")
+
+database_url = os.getenv("DATABASE_URL")
+
+# Support PostgreSQL URL formats
+if database_url and database_url.startswith("postgres://"):
+    database_url = database_url.replace(
+        "postgres://",
+        "postgresql://",
+        1
+    )
+
+app.config["SQLALCHEMY_DATABASE_URI"] = database_url
+
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
+# HTTPS security settings for production
+if os.getenv("FLASK_ENV") == "production":
+    app.config["SESSION_COOKIE_SECURE"] = True
+    app.config["PREFERRED_URL_SCHEME"] = "https"
+
+
+# Check required environment variables
 if not app.config["SECRET_KEY"]:
-    raise RuntimeError("SECRET_KEY is missing in .env")
+    raise RuntimeError("SECRET_KEY environment variable is missing.")
 
 if not app.config["SQLALCHEMY_DATABASE_URI"]:
-    raise RuntimeError("DATABASE_URL is missing in .env")
+    raise RuntimeError("DATABASE_URL environment variable is missing.")
+
+
+# ----------------------------------
+# DATABASE INITIALIZATION
+# ----------------------------------
 
 db.init_app(app)
+
 csrf = CSRFProtect(app)
 
+
+# ----------------------------------
+# LOGIN MANAGER
+# ----------------------------------
+
 login_manager = LoginManager()
+
 login_manager.init_app(app)
+
 login_manager.login_view = "login"
 
 
 class Admin(UserMixin):
+
     def __init__(self, username):
         self.id = username
 
 
 @login_manager.user_loader
 def load_user(username):
+
     if username == os.getenv("ADMIN_USERNAME"):
         return Admin(username)
+
     return None
 
 
+# ----------------------------------
+# HOME
+# ----------------------------------
+
 @app.route("/")
 def home():
+
     if current_user.is_authenticated:
         return redirect(url_for("dashboard"))
+
     return redirect(url_for("login"))
 
 
+# ----------------------------------
+# ADMIN LOGIN
+# ----------------------------------
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
+
     if request.method == "POST":
+
         username = request.form.get("username", "")
         password = request.form.get("password", "")
 
@@ -73,14 +128,19 @@ def login():
         correct_password = os.getenv("ADMIN_PASSWORD", "")
 
         valid_username = hmac.compare_digest(
-            username, correct_username
+            username,
+            correct_username
         )
+
         valid_password = hmac.compare_digest(
-            password, correct_password
+            password,
+            correct_password
         )
 
         if valid_username and valid_password:
+
             login_user(Admin(username))
+
             return redirect(url_for("dashboard"))
 
         flash("Invalid username or password.", "error")
@@ -88,17 +148,29 @@ def login():
     return render_template("login.html")
 
 
+# ----------------------------------
+# ADMIN LOGOUT
+# ----------------------------------
+
 @app.route("/logout", methods=["POST"])
 @login_required
 def logout():
+
     logout_user()
+
     flash("You have logged out successfully.", "success")
+
     return redirect(url_for("login"))
 
+
+# ----------------------------------
+# DASHBOARD
+# ----------------------------------
 
 @app.route("/dashboard")
 @login_required
 def dashboard():
+
     links = SMSLink.query.order_by(
         SMSLink.created_at.desc()
     ).all()
@@ -113,9 +185,14 @@ def dashboard():
     )
 
 
+# ----------------------------------
+# CREATE SMS LINK
+# ----------------------------------
+
 @app.route("/create", methods=["GET", "POST"])
 @login_required
 def create_link():
+
     if request.method == "POST":
 
         phone_number = request.form.get(
@@ -127,22 +204,30 @@ def create_link():
         ).strip()
 
         if not phone_number:
+
             flash("Please enter a phone number.", "error")
+
             return redirect(url_for("create_link"))
 
         if len(phone_number) > 255:
+
             flash(
                 "Phone number input must be under 255 characters.",
                 "error"
             )
+
             return redirect(url_for("create_link"))
 
         if not message:
+
             flash("Please enter a message.", "error")
+
             return redirect(url_for("create_link"))
 
         if len(message) > 1000:
+
             flash("Message must be under 1000 characters.", "error")
+
             return redirect(url_for("create_link"))
 
         token = secrets.token_urlsafe(18)
@@ -156,19 +241,26 @@ def create_link():
         )
 
         db.session.add(new_link)
+
         db.session.commit()
 
         flash(
             "Your SMS draft link has been generated!",
             "success"
         )
+
         return redirect(url_for("dashboard"))
 
     return render_template("create_link.html")
 
 
+# ----------------------------------
+# OPEN SMS LINK
+# ----------------------------------
+
 @app.route("/s/<token>")
 def open_link(token):
+
     link = SMSLink.query.filter_by(
         token=token,
         active=True
@@ -184,9 +276,11 @@ def open_link(token):
     )
 
     db.session.add(visit)
+
     db.session.commit()
 
     encoded_message = quote(link.message, safe="")
+
     encoded_number = quote(link.phone_number, safe="")
 
     sms_url = (
@@ -201,40 +295,58 @@ def open_link(token):
     )
 
 
+# ----------------------------------
+# ACTIVATE / DEACTIVATE LINK
+# ----------------------------------
+
 @app.route("/toggle/<int:link_id>", methods=["POST"])
 @login_required
 def toggle_link(link_id):
+
     link = db.session.get(SMSLink, link_id)
 
     if not link:
         abort(404)
 
     link.active = not link.active
+
     db.session.commit()
 
     flash("Link status updated.", "success")
+
     return redirect(url_for("dashboard"))
 
 
-# NEW: Delete a generated link
+# ----------------------------------
+# DELETE GENERATED LINK
+# ----------------------------------
+
 @app.route("/delete/<int:link_id>", methods=["POST"])
 @login_required
 def delete_link(link_id):
+
     link = db.session.get(SMSLink, link_id)
 
     if not link:
         abort(404)
 
     db.session.delete(link)
+
     db.session.commit()
 
     flash("Link deleted successfully.", "success")
+
     return redirect(url_for("dashboard"))
 
+
+# ----------------------------------
+# LINK VISIT ACTIVITY
+# ----------------------------------
 
 @app.route("/activity/<int:link_id>")
 @login_required
 def activity(link_id):
+
     link = db.session.get(SMSLink, link_id)
 
     if not link:
@@ -256,16 +368,31 @@ def activity(link_id):
     )
 
 
+# ----------------------------------
+# ERROR HANDLER
+# ----------------------------------
+
 @app.errorhandler(404)
 def not_found(error):
+
     return "Link not found or inactive.", 404
 
 
+# ----------------------------------
+# CREATE DATABASE TABLES
+# ----------------------------------
+
 with app.app_context():
+
     db.create_all()
 
 
+# ----------------------------------
+# RUN APPLICATION LOCALLY
+# ----------------------------------
+
 if __name__ == "__main__":
+
     app.run(
         host="127.0.0.1",
         port=5000,
