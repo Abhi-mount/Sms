@@ -61,6 +61,7 @@ if os.getenv("FLASK_ENV") == "production":
     app.config["SESSION_COOKIE_SECURE"] = True
     app.config["PREFERRED_URL_SCHEME"] = "https"
 
+
 if not app.config["SECRET_KEY"]:
     raise RuntimeError("SECRET_KEY environment variable is missing.")
 
@@ -73,11 +74,16 @@ if not app.config["SQLALCHEMY_DATABASE_URI"]:
 # --------------------------------------------------
 
 db.init_app(app)
+
 csrf = CSRFProtect(app)
 
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = "login"
+
+
+# Create database tables if they do not exist.
+# Existing tables and records are preserved.
 
 with app.app_context():
     db.create_all()
@@ -141,7 +147,9 @@ def login():
         )
 
         if valid_username and valid_password:
+
             login_user(Admin(username))
+
             return redirect(url_for("dashboard"))
 
         flash("Invalid username or password.", "error")
@@ -205,22 +213,30 @@ def create_link():
         ).strip()
 
         if not phone_number:
+
             flash("Please enter a phone number.", "error")
+
             return redirect(url_for("create_link"))
 
         if len(phone_number) > 255:
+
             flash(
                 "Phone number input must be under 255 characters.",
                 "error"
             )
+
             return redirect(url_for("create_link"))
 
         if not message:
+
             flash("Please enter a message.", "error")
+
             return redirect(url_for("create_link"))
 
         if len(message) > 1000:
+
             flash("Message must be under 1000 characters.", "error")
+
             return redirect(url_for("create_link"))
 
         token = secrets.token_urlsafe(18)
@@ -234,10 +250,11 @@ def create_link():
         )
 
         db.session.add(new_link)
+
         db.session.commit()
 
         flash(
-            "Your SMS draft link has been generated!",
+            "Your SMS link has been generated!",
             "success"
         )
 
@@ -247,7 +264,7 @@ def create_link():
 
 
 # --------------------------------------------------
-# PUBLIC SMS LINK
+# DIRECT SMS APPLICATION REDIRECT
 # --------------------------------------------------
 
 @app.route("/s/<token>")
@@ -268,11 +285,7 @@ def open_link(token):
         f"sms:{encoded_number}?body={encoded_message}"
     )
 
-    return render_template(
-        "open_link.html",
-        link=link,
-        sms_url=sms_url
-    )
+    return redirect(sms_url)
 
 
 # --------------------------------------------------
@@ -320,7 +333,7 @@ def delete_link(link_id):
 
 
 # --------------------------------------------------
-# LINK ACTIVITY (OLD VISIT RECORDS)
+# OLD LINK ACTIVITY
 # --------------------------------------------------
 
 @app.route("/activity/<int:link_id>")
