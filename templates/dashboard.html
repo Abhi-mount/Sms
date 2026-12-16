@@ -4,8 +4,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>SMS Admin Dashboard</title>
 
@@ -37,6 +36,18 @@
             overflow-wrap: anywhere;
         }
 
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        .dashboard-links {
+            margin-bottom: 20px;
+        }
+
+        .dashboard-links a {
+            margin-right: 12px;
+        }
+
         .action-form {
             display: inline-block;
             margin: 3px;
@@ -55,43 +66,37 @@
             background: #c0392b;
         }
 
-        .status-confirmed {
+        .copy-button {
+            padding: 7px 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #168447;
+            color: white;
+            margin-top: 6px;
+        }
+
+        .status-active {
             color: #168447;
             font-weight: bold;
         }
 
-        .status-pending {
-            color: #b7791f;
+        .status-inactive {
+            color: #c0392b;
             font-weight: bold;
-        }
-
-        .reference-number {
-            display: inline-block;
-            padding: 6px 10px;
-            background: #eaf1ff;
-            color: #2457a7;
-            border-radius: 6px;
-            font-weight: bold;
-            letter-spacing: 2px;
-            white-space: nowrap;
-        }
-
-        .table-wrapper {
-            overflow-x: auto;
-        }
-
-        .dashboard-links {
-            margin-bottom: 20px;
-        }
-
-        .dashboard-links a {
-            margin-right: 12px;
         }
 
         .flash-message {
             padding: 10px;
             margin: 10px 0;
             border-radius: 5px;
+            background: #eaf1ff;
+        }
+
+        .link-url {
+            min-width: 180px;
+            max-width: 300px;
+            overflow-wrap: anywhere;
         }
     </style>
 </head>
@@ -129,15 +134,11 @@
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
-
         {% for category, message in messages %}
-
             <div class="flash-message">
                 {{ message }}
             </div>
-
         {% endfor %}
-
     {% endwith %}
 
     <h2>Dashboard Overview</h2>
@@ -145,13 +146,8 @@
     <div class="stats-grid">
 
         <div class="stat-card">
-            <h3>Total Links</h3>
+            <h3>Total Generated Links</h3>
             <p>{{ total_links }}</p>
-        </div>
-
-        <div class="stat-card">
-            <h3>Total Visits</h3>
-            <p>{{ total_visits }}</p>
         </div>
 
     </div>
@@ -165,9 +161,9 @@
             <thead>
                 <tr>
                     <th>ID</th>
+                    <th>Phone Number</th>
                     <th>Message</th>
                     <th>Generated Link</th>
-                    <th>Visits</th>
                     <th>Status</th>
                     <th>Actions</th>
                 </tr>
@@ -181,43 +177,58 @@
 
                     <td>{{ link.id }}</td>
 
+                    <td>{{ link.phone_number }}</td>
+
                     <td>{{ link.message }}</td>
 
                     <td>
-                        <a href="{{ url_for(
-                            'open_link',
-                            token=link.token,
-                            _external=True
-                        ) }}"
-                           target="_blank">
 
-                            {{ url_for(
+                        <div class="link-url">
+                            <a href="{{ url_for(
                                 'open_link',
                                 token=link.token,
                                 _external=True
-                            ) }}
+                            ) }}" target="_blank">
 
-                        </a>
+                                {{ url_for(
+                                    'open_link',
+                                    token=link.token,
+                                    _external=True
+                                ) }}
+
+                            </a>
+                        </div>
+
+                        <button
+                            class="copy-button"
+                            type="button"
+                            onclick="copyLink(this)">
+
+                            Copy Link
+
+                        </button>
+
                     </td>
 
-                    <td>{{ link.visits|length }}</td>
-
                     <td>
+
                         {% if link.active %}
-                            Active
+
+                            <span class="status-active">
+                                Active
+                            </span>
+
                         {% else %}
-                            Inactive
+
+                            <span class="status-inactive">
+                                Inactive
+                            </span>
+
                         {% endif %}
+
                     </td>
 
                     <td>
-
-                        <a href="{{ url_for(
-                            'activity',
-                            link_id=link.id
-                        ) }}">
-                            Activity
-                        </a>
 
                         <form class="action-form"
                               method="POST"
@@ -259,7 +270,9 @@
 
                             <button class="action-button delete-button"
                                     type="submit">
+
                                 Delete
+
                             </button>
 
                         </form>
@@ -284,113 +297,25 @@
 
     </div>
 
-    {% if selected_visits is not none %}
-
-        <h2>Link Activity</h2>
-
-        <p>
-            Activity for Link ID: {{ selected_link.id }}
-        </p>
-
-        <div class="table-wrapper">
-
-            <table class="dashboard-table">
-
-                <thead>
-
-                    <tr>
-                        <th>Visit ID</th>
-                        <th>Reference Number</th>
-                        <th>Visit Time</th>
-                        <th>Confirmation Status</th>
-                        <th>Confirmation Time</th>
-                    </tr>
-
-                </thead>
-
-                <tbody>
-
-                    {% for visit in selected_visits %}
-
-                    <tr>
-
-                        <td>{{ visit.id }}</td>
-
-                        <td>
-                            {% if visit.reference_number %}
-
-                                <span class="reference-number">
-                                    {{ visit.reference_number }}
-                                </span>
-
-                            {% else %}
-
-                                Not assigned
-
-                            {% endif %}
-                        </td>
-
-                        <td>
-                            {{ visit.visited_at.strftime(
-                                '%d %b %Y, %I:%M %p'
-                            ) }}
-                        </td>
-
-                        <td>
-
-                            {% if visit.verification_status == "SMS confirmed" %}
-
-                                <span class="status-confirmed">
-                                    SMS confirmed
-                                </span>
-
-                            {% else %}
-
-                                <span class="status-pending">
-                                    Not confirmed
-                                </span>
-
-                            {% endif %}
-
-                        </td>
-
-                        <td>
-
-                            {% if visit.confirmed_at %}
-
-                                {{ visit.confirmed_at.strftime(
-                                    '%d %b %Y, %I:%M %p'
-                                ) }}
-
-                            {% else %}
-
-                                Not available
-
-                            {% endif %}
-
-                        </td>
-
-                    </tr>
-
-                    {% else %}
-
-                    <tr>
-                        <td colspan="5">
-                            No visits recorded yet.
-                        </td>
-                    </tr>
-
-                    {% endfor %}
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    {% endif %}
-
 </div>
+
+<script>
+
+    function copyLink(button) {
+
+        const link = button.parentElement.querySelector("a").href;
+
+        navigator.clipboard.writeText(link)
+            .then(function () {
+                button.textContent = "Copied!";
+            })
+            .catch(function () {
+                alert("Unable to copy link. Please copy it manually.");
+            });
+
+    }
+
+</script>
 
 </body>
 </html>

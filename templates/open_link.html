@@ -1,12 +1,13 @@
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#ffffff">
 
-    <title>Send SMS</title>
+    <title>Open Messages</title>
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
@@ -14,7 +15,7 @@
     <style>
         .sms-page {
             max-width: 480px;
-            margin: 40px auto;
+            margin: 50px auto;
             padding: 25px;
             text-align: center;
         }
@@ -23,47 +24,20 @@
             display: block;
             width: 100%;
             box-sizing: border-box;
-            padding: 16px;
-            margin-top: 20px;
+            padding: 17px;
+            margin-top: 25px;
             background: #168447;
             color: white;
             text-decoration: none;
-            font-size: 17px;
+            font-size: 18px;
             font-weight: bold;
             border-radius: 10px;
-        }
-
-        .confirm-button {
-            width: 100%;
-            padding: 16px;
-            margin-top: 20px;
-            background: #2457a7;
-            color: white;
-            border: none;
-            border-radius: 10px;
-            font-size: 17px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-
-        .reference-box {
-            margin-top: 20px;
-            padding: 18px;
-            background: #f1f5f9;
-            border-radius: 10px;
-        }
-
-        .reference-number {
-            font-size: 28px;
-            font-weight: bold;
-            letter-spacing: 5px;
-            color: #2457a7;
         }
 
         .instructions {
             line-height: 1.6;
             color: #555;
-            margin-top: 18px;
+            margin-top: 20px;
         }
     </style>
 </head>
@@ -74,77 +48,36 @@
 
     <div class="logo">SMS</div>
 
-    <h1>Send Your Message</h1>
+    <h1>Send SMS</h1>
 
     <p class="subtitle">
-        Your messaging application should open automatically.
+        Tap the button below to open your messaging application.
     </p>
 
     <div class="message-box">
+
         <h3>Recipient Number</h3>
         <p>{{ link.phone_number }}</p>
 
-        <h3>Message Preview</h3>
+        <h3>Message</h3>
         <p>{{ link.message }}</p>
+
     </div>
 
     <a href="{{ sms_url }}" class="sms-open-button">
         Open Messages
     </a>
 
-    <div class="reference-box">
-        <p>Your visit reference number</p>
-
-        <div class="reference-number">
-            {{ reference_number }}
-        </div>
-
-        <p>
-            Keep this number for your records.
-        </p>
-    </div>
-
     <p class="instructions">
-        After sending your SMS, return to this page
-        and confirm below.
+        Your messaging application will open with the
+        recipient number and message already filled in.
     </p>
 
-    <form method="POST"
-          action="{{ url_for('confirm_sms', token=link.token) }}">
-
-        <input type="hidden"
-               name="csrf_token"
-               value="{{ csrf_token() }}">
-
-        <input type="hidden"
-               name="confirmation_token"
-               value="{{ confirmation_token }}">
-
-        <button type="submit" class="confirm-button">
-            I've sent the SMS
-        </button>
-
-    </form>
-
     <p class="instructions">
-        Confirmation is self-reported and does not
-        independently verify SMS delivery.
+        Please review the message and press Send yourself.
     </p>
 
 </div>
-
-<script>
-    // Attempt to open the messaging app once per page session.
-    (function () {
-        const key = "sms_attempted_{{ link.token }}";
-
-        if (!sessionStorage.getItem(key)) {
-            sessionStorage.setItem(key, "yes");
-
-            window.location.href = {{ sms_url | tojson }};
-        }
-    })();
-</script>
 
 </body>
 </html>
