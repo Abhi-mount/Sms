@@ -1,0 +1,50 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Send SMS Message</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="container public-container">
+
+    <div class="logo">SMS</div>
+
+    <h1>Your Message Is Ready</h1>
+
+    <p class="subtitle">
+        Review the recipient and message before sending.
+    </p>
+
+    <div class="message-box">
+
+        <h3>Recipient Number</h3>
+        <p>{{ link.phone_number }}</p>
+
+        <h3>Message Preview</h3>
+        <p>{{ link.message }}</p>
+
+    </div>
+
+    <a href="{{ sms_url }}"
+       class="button full-button">
+        Open Messaging Application
+    </a>
+
+    <p class="small-text">
+        Review the recipient and message in your messaging
+        application, then press Send yourself.
+    </p>
+
+</div>
+
+</body>
+</html>

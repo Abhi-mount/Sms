@@ -1,0 +1,315 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Admin Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<div class="container">
+
+    <header class="topbar">
+
+        <div>
+            <h1>SMS Link System</h1>
+            <p>Admin Control Panel</p>
+        </div>
+
+        <div class="header-actions">
+
+            <a href="{{ url_for('create_link') }}"
+               class="button">
+                + Create Link
+            </a>
+
+            <form method="POST"
+                  action="{{ url_for('logout') }}">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <button type="submit" class="logout-button">
+                    Logout
+                </button>
+
+            </form>
+
+        </div>
+
+    </header>
+
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="alert {{ category }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endwith %}
+
+
+    <section class="stats-grid">
+
+        <div class="stat-card">
+            <h2>{{ total_links }}</h2>
+            <p>Total Generated Links</p>
+        </div>
+
+        <div class="stat-card">
+            <h2>{{ total_visits }}</h2>
+            <p>Total Link Visits</p>
+        </div>
+
+    </section>
+
+
+    <section class="panel">
+
+        <h2>Generated Links</h2>
+
+        <div class="table-wrapper">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Message</th>
+                        <th>Generated Link</th>
+                        <th>Visits</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for link in links %}
+
+                    <tr>
+
+                        <td>{{ link.id }}</td>
+
+                        <td class="message-cell">
+                            {{ link.message }}
+                        </td>
+
+                        <td>
+
+                            <a href="{{ url_for(
+                                'open_link',
+                                token=link.token,
+                                _external=True
+                            ) }}"
+                            target="_blank">
+
+                                Open Link
+
+                            </a>
+
+                            <button
+                                type="button"
+                                class="small-button"
+                                onclick="copyLink('{{ url_for(
+                                    'open_link',
+                                    token=link.token,
+                                    _external=True
+                                ) }}')">
+
+                                Copy
+
+                            </button>
+
+                        </td>
+
+                        <td>{{ link.visits|length }}</td>
+
+                        <td>
+
+                            {% if link.active %}
+                                <span class="status active">
+                                    Active
+                                </span>
+                            {% else %}
+                                <span class="status inactive">
+                                    Inactive
+                                </span>
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+
+                            <a href="{{ url_for(
+                                'activity',
+                                link_id=link.id
+                            ) }}">
+                                Activity
+                            </a>
+
+                            <form
+                                method="POST"
+                                action="{{ url_for(
+                                    'toggle_link',
+                                    link_id=link.id
+                                ) }}"
+                            >
+
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="{{ csrf_token() }}"
+                                >
+
+                                <button type="submit"
+                                        class="small-button">
+
+                                    {{ 'Disable' if link.active else 'Enable' }}
+
+                                </button>
+
+                            </form>
+
+                            <!-- NEW DELETE BUTTON -->
+                            <form
+                                method="POST"
+                                action="{{ url_for(
+                                    'delete_link',
+                                    link_id=link.id
+                                ) }}"
+                                onsubmit="return confirm(
+                                    'Are you sure you want to permanently delete this link and its visit history?'
+                                );"
+                            >
+
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="{{ csrf_token() }}"
+                                >
+
+                                <button
+                                    type="submit"
+                                    class="small-button"
+                                >
+                                    Delete
+                                </button>
+
+                            </form>
+
+                        </td>
+
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="6">
+                            No links have been generated yet.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </section>
+
+
+    {% if selected_visits is not none %}
+
+    <section class="panel">
+
+        <h2>Link Activity</h2>
+
+        <p>
+            Message: {{ selected_link.message }}
+        </p>
+
+        <div class="table-wrapper">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Visit ID</th>
+                        <th>Visit Date</th>
+                        <th>Verification Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for visit in selected_visits %}
+
+                    <tr>
+
+                        <td>{{ visit.id }}</td>
+
+                        <td>
+                            {{ visit.visited_at.strftime(
+                                '%d-%m-%Y %H:%M:%S'
+                            ) }}
+                        </td>
+
+                        <td>
+                            {{ visit.verification_status }}
+                        </td>
+
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="3">
+                            No visits recorded.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </section>
+
+    {% endif %}
+
+</div>
+
+
+<script>
+
+function copyLink(link) {
+
+    navigator.clipboard.writeText(link)
+        .then(() => {
+            alert("Link copied successfully!");
+        })
+        .catch(() => {
+            alert("Unable to copy link.");
+        });
+
+}
+
+</script>
+
+</body>
+</html>
