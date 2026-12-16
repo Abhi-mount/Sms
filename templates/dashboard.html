@@ -3,42 +3,114 @@
 <html lang="en">
 
 <head>
+
     <meta charset="UTF-8">
+
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>Admin Dashboard</title>
+    <title>SMS Admin Dashboard</title>
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .dashboard-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            font-size: 14px;
+        }
+
+        .dashboard-table th,
+        .dashboard-table td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+            vertical-align: top;
+        }
+
+        .dashboard-table th {
+            background: #f4f4f4;
+        }
+
+        .dashboard-table a {
+            color: #2457a7;
+            overflow-wrap: anywhere;
+        }
+
+        .action-form {
+            display: inline-block;
+            margin: 3px;
+        }
+
+        .action-button {
+            padding: 7px 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            color: white;
+            background: #2457a7;
+        }
+
+        .delete-button {
+            background: #c0392b;
+        }
+
+        .status-confirmed {
+            color: #168447;
+            font-weight: bold;
+        }
+
+        .status-pending {
+            color: #b7791f;
+            font-weight: bold;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        .dashboard-links {
+            margin-bottom: 20px;
+        }
+
+        .dashboard-links a {
+            margin-right: 12px;
+        }
+
+        .flash-message {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+    </style>
+
 </head>
 
 <body>
 
 <div class="container">
 
-    <header class="topbar">
+    <div class="topbar">
 
-        <div>
-            <h1>SMS Link System</h1>
-            <p>Admin Control Panel</p>
-        </div>
+        <h1>SMS Dashboard</h1>
 
-        <div class="header-actions">
+        <div class="dashboard-links">
 
-            <a href="{{ url_for('create_link') }}"
-               class="button">
-                + Create Link
+            <a href="{{ url_for('create_link') }}">
+                Create New Link
             </a>
 
             <form method="POST"
-                  action="{{ url_for('logout') }}">
+                  action="{{ url_for('logout') }}"
+                  style="display:inline;">
 
                 <input type="hidden"
                        name="csrf_token"
                        value="{{ csrf_token() }}">
 
-                <button type="submit" class="logout-button">
+                <button type="submit">
                     Logout
                 </button>
 
@@ -46,210 +118,192 @@
 
         </div>
 
-    </header>
-
+    </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
+
         {% for category, message in messages %}
-            <div class="alert {{ category }}">
+
+            <div class="flash-message">
                 {{ message }}
             </div>
+
         {% endfor %}
+
     {% endwith %}
 
 
-    <section class="stats-grid">
+    <h2>Dashboard Overview</h2>
+
+    <div class="stats-grid">
 
         <div class="stat-card">
-            <h2>{{ total_links }}</h2>
-            <p>Total Generated Links</p>
+            <h3>Total Links</h3>
+            <p>{{ total_links }}</p>
         </div>
 
         <div class="stat-card">
-            <h2>{{ total_visits }}</h2>
-            <p>Total Link Visits</p>
+            <h3>Total Visits</h3>
+            <p>{{ total_visits }}</p>
         </div>
 
-    </section>
+    </div>
 
 
-    <section class="panel">
+    <h2>Generated SMS Links</h2>
 
-        <h2>Generated Links</h2>
+    <div class="table-wrapper">
 
-        <div class="table-wrapper">
+        <table class="dashboard-table">
 
-            <table>
+            <thead>
 
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Message</th>
-                        <th>Generated Link</th>
-                        <th>Visits</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Message</th>
+                    <th>Generated Link</th>
+                    <th>Visits</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
 
-                <tbody>
+            </thead>
 
-                    {% for link in links %}
+            <tbody>
 
-                    <tr>
+                {% for link in links %}
 
-                        <td>{{ link.id }}</td>
+                <tr>
 
-                        <td class="message-cell">
-                            {{ link.message }}
-                        </td>
+                    <td>{{ link.id }}</td>
 
-                        <td>
+                    <td>{{ link.message }}</td>
 
-                            <a href="{{ url_for(
+                    <td>
+                        <a href="{{ url_for(
+                            'open_link',
+                            token=link.token,
+                            _external=True
+                        ) }}"
+                           target="_blank">
+
+                            {{ url_for(
                                 'open_link',
                                 token=link.token,
                                 _external=True
-                            ) }}"
-                            target="_blank">
+                            ) }}
 
-                                Open Link
+                        </a>
+                    </td>
 
-                            </a>
+                    <td>{{ link.visits|length }}</td>
 
-                            <button
-                                type="button"
-                                class="small-button"
-                                onclick="copyLink('{{ url_for(
-                                    'open_link',
-                                    token=link.token,
-                                    _external=True
-                                ) }}')">
+                    <td>
+                        {% if link.active %}
+                            Active
+                        {% else %}
+                            Inactive
+                        {% endif %}
+                    </td>
 
-                                Copy
+                    <td>
+
+                        <a href="{{ url_for(
+                            'activity',
+                            link_id=link.id
+                        ) }}">
+                            Activity
+                        </a>
+
+                        <form class="action-form"
+                              method="POST"
+                              action="{{ url_for(
+                                  'toggle_link',
+                                  link_id=link.id
+                              ) }}">
+
+                            <input type="hidden"
+                                   name="csrf_token"
+                                   value="{{ csrf_token() }}">
+
+                            <button class="action-button"
+                                    type="submit">
+
+                                {% if link.active %}
+                                    Disable
+                                {% else %}
+                                    Enable
+                                {% endif %}
 
                             </button>
 
-                        </td>
+                        </form>
 
-                        <td>{{ link.visits|length }}</td>
+                        <form class="action-form"
+                              method="POST"
+                              action="{{ url_for(
+                                  'delete_link',
+                                  link_id=link.id
+                              ) }}"
+                              onsubmit="return confirm(
+                                  'Are you sure you want to delete this link?'
+                              );">
 
-                        <td>
+                            <input type="hidden"
+                                   name="csrf_token"
+                                   value="{{ csrf_token() }}">
 
-                            {% if link.active %}
-                                <span class="status active">
-                                    Active
-                                </span>
-                            {% else %}
-                                <span class="status inactive">
-                                    Inactive
-                                </span>
-                            {% endif %}
+                            <button class="action-button delete-button"
+                                    type="submit">
 
-                        </td>
+                                Delete
 
-                        <td>
+                            </button>
 
-                            <a href="{{ url_for(
-                                'activity',
-                                link_id=link.id
-                            ) }}">
-                                Activity
-                            </a>
+                        </form>
 
-                            <form
-                                method="POST"
-                                action="{{ url_for(
-                                    'toggle_link',
-                                    link_id=link.id
-                                ) }}"
-                            >
+                    </td>
 
-                                <input
-                                    type="hidden"
-                                    name="csrf_token"
-                                    value="{{ csrf_token() }}"
-                                >
+                </tr>
 
-                                <button type="submit"
-                                        class="small-button">
+                {% else %}
 
-                                    {{ 'Disable' if link.active else 'Enable' }}
+                <tr>
+                    <td colspan="6">
+                        No SMS links have been generated yet.
+                    </td>
+                </tr>
 
-                                </button>
+                {% endfor %}
 
-                            </form>
+            </tbody>
 
-                            <!-- NEW DELETE BUTTON -->
-                            <form
-                                method="POST"
-                                action="{{ url_for(
-                                    'delete_link',
-                                    link_id=link.id
-                                ) }}"
-                                onsubmit="return confirm(
-                                    'Are you sure you want to permanently delete this link and its visit history?'
-                                );"
-                            >
+        </table>
 
-                                <input
-                                    type="hidden"
-                                    name="csrf_token"
-                                    value="{{ csrf_token() }}"
-                                >
-
-                                <button
-                                    type="submit"
-                                    class="small-button"
-                                >
-                                    Delete
-                                </button>
-
-                            </form>
-
-                        </td>
-
-                    </tr>
-
-                    {% else %}
-
-                    <tr>
-                        <td colspan="6">
-                            No links have been generated yet.
-                        </td>
-                    </tr>
-
-                    {% endfor %}
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    </section>
+    </div>
 
 
     {% if selected_visits is not none %}
 
-    <section class="panel">
-
         <h2>Link Activity</h2>
 
         <p>
-            Message: {{ selected_link.message }}
+            Activity for Link ID: {{ selected_link.id }}
         </p>
 
         <div class="table-wrapper">
 
-            <table>
+            <table class="dashboard-table">
 
                 <thead>
+
                     <tr>
                         <th>Visit ID</th>
-                        <th>Visit Date</th>
-                        <th>Verification Status</th>
+                        <th>Visit Time</th>
+                        <th>Confirmation Status</th>
+                        <th>Confirmation Time</th>
                     </tr>
+
                 </thead>
 
                 <tbody>
@@ -262,12 +316,42 @@
 
                         <td>
                             {{ visit.visited_at.strftime(
-                                '%d-%m-%Y %H:%M:%S'
+                                '%d %b %Y, %I:%M %p'
                             ) }}
                         </td>
 
                         <td>
-                            {{ visit.verification_status }}
+
+                            {% if visit.verification_status == "SMS confirmed" %}
+
+                                <span class="status-confirmed">
+                                    SMS confirmed
+                                </span>
+
+                            {% else %}
+
+                                <span class="status-pending">
+                                    Not confirmed
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+
+                            {% if visit.confirmed_at %}
+
+                                {{ visit.confirmed_at.strftime(
+                                    '%d %b %Y, %I:%M %p'
+                                ) }}
+
+                            {% else %}
+
+                                Not available
+
+                            {% endif %}
+
                         </td>
 
                     </tr>
@@ -275,8 +359,8 @@
                     {% else %}
 
                     <tr>
-                        <td colspan="3">
-                            No visits recorded.
+                        <td colspan="4">
+                            No visits recorded yet.
                         </td>
                     </tr>
 
@@ -288,28 +372,9 @@
 
         </div>
 
-    </section>
-
     {% endif %}
 
 </div>
-
-
-<script>
-
-function copyLink(link) {
-
-    navigator.clipboard.writeText(link)
-        .then(() => {
-            alert("Link copied successfully!");
-        })
-        .catch(() => {
-            alert("Unable to copy link.");
-        });
-
-}
-
-</script>
 
 </body>
 </html>

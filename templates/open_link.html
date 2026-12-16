@@ -1,9 +1,15 @@
+
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
     <meta name="theme-color" content="#ffffff">
+
     <title>Send SMS Message</title>
 
     <link rel="stylesheet"
@@ -25,8 +31,17 @@
             border-radius: 10px;
         }
 
-        .sms-open-button:active {
-            background: #106b38;
+        .confirm-button {
+            width: 100%;
+            padding: 15px;
+            margin-top: 15px;
+            background: #2457a7;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 17px;
+            font-weight: bold;
+            cursor: pointer;
         }
 
         .instruction {
@@ -35,6 +50,7 @@
             line-height: 1.6;
         }
     </style>
+
 </head>
 
 <body>
@@ -46,44 +62,59 @@
     <h1>Your Message Is Ready</h1>
 
     <p class="subtitle">
-        Your SMS message has been prepared.
+        Review your recipient and message before sending.
     </p>
 
     <div class="message-box">
 
         <h3>Recipient Number</h3>
+
         <p>{{ link.phone_number }}</p>
 
         <h3>Message Preview</h3>
+
         <p>{{ link.message }}</p>
 
     </div>
 
     <a href="{{ sms_url }}"
-       class="sms-open-button"
-       id="openSmsButton">
+       class="sms-open-button">
+
         Open Messages
+
     </a>
 
     <p class="instruction">
-        Tap the green button if your messaging app does not
-        open automatically. Review your message and press
-        Send yourself.
+        Tap Open Messages, send the SMS using your
+        messaging application, then return here.
+    </p>
+
+    <form method="POST"
+          action="{{ url_for('confirm_sms', token=link.token) }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <input type="hidden"
+               name="confirmation_token"
+               value="{{ confirmation_token }}">
+
+        <button type="submit"
+                class="confirm-button">
+
+            I've sent the SMS
+
+        </button>
+
+    </form>
+
+    <p class="instruction">
+        This records your confirmation only.
+        It does not independently verify SMS delivery.
     </p>
 
 </div>
-
-<script>
-    const smsUrl = {{ sms_url | tojson }};
-
-    // Try to open the messaging application automatically.
-    // The button remains available if the browser blocks it.
-    window.addEventListener("load", function () {
-        setTimeout(function () {
-            window.location.href = smsUrl;
-        }, 700);
-    });
-</script>
 
 </body>
 </html>

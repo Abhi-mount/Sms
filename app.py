@@ -2,40 +2,52 @@
 import os
 import secrets
 import hmac
+
 from datetime import datetime
 from urllib.parse import quote
 
 from dotenv import load_dotenv
+
 from flask import (
-    Flask, render_template, request,
-    redirect, url_for, flash, abort
+    Flask,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    flash,
+    abort
 )
 
 from flask_login import (
-    LoginManager, UserMixin, login_user,
-    login_required, logout_user, current_user
+    LoginManager,
+    UserMixin,
+    login_user,
+    login_required,
+    logout_user,
+    current_user
 )
 
 from flask_wtf.csrf import CSRFProtect
 
+from itsdangerous import URLSafeTimedSerializer, BadSignature
+
+from sqlalchemy import inspect, text
+
 from database import db, SMSLink, LinkVisit
 
 
-# Load local environment variables
+# --------------------------------------------------
+# APPLICATION CONFIGURATION
+# --------------------------------------------------
+
 load_dotenv()
 
 app = Flask(__name__)
-
-
-# ----------------------------------
-# APPLICATION CONFIGURATION
-# ----------------------------------
 
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 
 database_url = os.getenv("DATABASE_URL")
 
-# Support PostgreSQL URL formats
 if database_url and database_url.startswith("postgres://"):
     database_url = database_url.replace(
         "postgres://",
@@ -44,19 +56,15 @@ if database_url and database_url.startswith("postgres://"):
     )
 
 app.config["SQLALCHEMY_DATABASE_URI"] = database_url
-
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-# HTTPS security settings for production
 if os.getenv("FLASK_ENV") == "production":
     app.config["SESSION_COOKIE_SECURE"] = True
     app.config["PREFERRED_URL_SCHEME"] = "https"
 
-
-# Check required environment variables
 if not app.config["SECRET_KEY"]:
     raise RuntimeError("SECRET_KEY environment variable is missing.")
 
@@ -64,25 +72,56 @@ if not app.config["SQLALCHEMY_DATABASE_URI"]:
     raise RuntimeError("DATABASE_URL environment variable is missing.")
 
 
-# ----------------------------------
-# DATABASE INITIALIZATION
-# ----------------------------------
+# --------------------------------------------------
+# DATABASE AND SECURITY
+# --------------------------------------------------
 
 db.init_app(app)
 
 csrf = CSRFProtect(app)
 
-
-# ----------------------------------
-# LOGIN MANAGER
-# ----------------------------------
-
 login_manager = LoginManager()
-
 login_manager.init_app(app)
-
 login_manager.login_view = "login"
 
+# Signed confirmation tokens prevent one visitor's
+# confirmation from updating another visitor's record.
+
+confirmation_serializer = URLSafeTimedSerializer(
+    app.config["SECRET_KEY"],
+    salt="sms-visit-confirmation"
+)
+
+
+# --------------------------------------------------
+# DATABASE INITIALIZATION AND MIGRATION
+# --------------------------------------------------
+
+with app.app_context():
+
+    db.create_all()
+
+    # Add confirmed_at to existing databases if missing.
+    columns = {
+        column["name"]
+        for column in inspect(db.engine).get_columns("link_visits")
+    }
+
+    if "confirmed_at" not in columns:
+
+        with db.engine.begin() as connection:
+
+            connection.execute(
+                text(
+                    "ALTER TABLE link_visits "
+                    "ADD COLUMN confirmed_at TIMESTAMP NULL"
+                )
+            )
+
+
+# --------------------------------------------------
+# ADMIN USER
+# --------------------------------------------------
 
 class Admin(UserMixin):
 
@@ -99,9 +138,9 @@ def load_user(username):
     return None
 
 
-# ----------------------------------
+# --------------------------------------------------
 # HOME
-# ----------------------------------
+# --------------------------------------------------
 
 @app.route("/")
 def home():
@@ -112,9 +151,9 @@ def home():
     return redirect(url_for("login"))
 
 
-# ----------------------------------
+# --------------------------------------------------
 # ADMIN LOGIN
-# ----------------------------------
+# --------------------------------------------------
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -148,9 +187,9 @@ def login():
     return render_template("login.html")
 
 
-# ----------------------------------
+# --------------------------------------------------
 # ADMIN LOGOUT
-# ----------------------------------
+# --------------------------------------------------
 
 @app.route("/logout", methods=["POST"])
 @login_required
@@ -163,9 +202,9 @@ def logout():
     return redirect(url_for("login"))
 
 
-# ----------------------------------
-# DASHBOARD
-# ----------------------------------
+# --------------------------------------------------
+# ADMIN DASHBOARD
+# --------------------------------------------------
 
 @app.route("/dashboard")
 @login_required
@@ -185,9 +224,9 @@ def dashboard():
     )
 
 
-# ----------------------------------
+# --------------------------------------------------
 # CREATE SMS LINK
-# ----------------------------------
+# --------------------------------------------------
 
 @app.route("/create", methods=["GET", "POST"])
 @login_required
@@ -196,11 +235,13 @@ def create_link():
     if request.method == "POST":
 
         phone_number = request.form.get(
-            "phone_number", ""
+            "phone_number",
+            ""
         ).strip()
 
         message = request.form.get(
-            "message", ""
+            "message",
+            ""
         ).strip()
 
         if not phone_number:
@@ -241,7 +282,6 @@ def create_link():
         )
 
         db.session.add(new_link)
-
         db.session.commit()
 
         flash(
@@ -254,9 +294,9 @@ def create_link():
     return render_template("create_link.html")
 
 
-# ----------------------------------
-# OPEN SMS LINK
-# ----------------------------------
+# --------------------------------------------------
+# PUBLIC SMS LINK
+# --------------------------------------------------
 
 @app.route("/s/<token>")
 def open_link(token):
@@ -269,35 +309,103 @@ def open_link(token):
     if not link:
         abort(404)
 
+    # Record this individual visit.
+
     visit = LinkVisit(
         link_id=link.id,
         visited_at=datetime.utcnow(),
-        verification_status="Not verified"
+        verification_status="Not confirmed"
     )
 
     db.session.add(visit)
-
     db.session.commit()
 
-    encoded_message = quote(link.message, safe="")
+    # Create a signed token for this exact visit.
+    # It expires after 24 hours.
 
+    confirmation_token = confirmation_serializer.dumps({
+        "visit_id": visit.id,
+        "link_id": link.id,
+        "link_token": link.token
+    })
+
+    encoded_message = quote(link.message, safe="")
     encoded_number = quote(link.phone_number, safe="")
 
     sms_url = (
-        f"sms:{encoded_number}"
-        f"?body={encoded_message}"
+        f"sms:{encoded_number}?body={encoded_message}"
     )
 
     return render_template(
         "open_link.html",
         link=link,
-        sms_url=sms_url
+        sms_url=sms_url,
+        confirmation_token=confirmation_token
     )
 
 
-# ----------------------------------
-# ACTIVATE / DEACTIVATE LINK
-# ----------------------------------
+# --------------------------------------------------
+# VISITOR SMS CONFIRMATION
+# --------------------------------------------------
+
+@app.route("/confirm/<token>", methods=["POST"])
+def confirm_sms(token):
+
+    signed_token = request.form.get(
+        "confirmation_token",
+        ""
+    )
+
+    if not signed_token:
+        abort(400)
+
+    try:
+
+        payload = confirmation_serializer.loads(
+            signed_token,
+            max_age=86400
+        )
+
+    except BadSignature:
+
+        abort(400)
+
+    # Confirm that this signed token belongs to this link.
+
+    if payload.get("link_token") != token:
+        abort(400)
+
+    link = db.session.get(
+        SMSLink,
+        payload.get("link_id")
+    )
+
+    if not link or link.token != token:
+        abort(404)
+
+    visit = db.session.get(
+        LinkVisit,
+        payload.get("visit_id")
+    )
+
+    if not visit or visit.link_id != link.id:
+        abort(404)
+
+    # Only update this particular visit.
+
+    if visit.verification_status != "SMS confirmed":
+
+        visit.verification_status = "SMS confirmed"
+        visit.confirmed_at = datetime.utcnow()
+
+        db.session.commit()
+
+    return render_template("confirmation.html")
+
+
+# --------------------------------------------------
+# ENABLE / DISABLE LINK
+# --------------------------------------------------
 
 @app.route("/toggle/<int:link_id>", methods=["POST"])
 @login_required
@@ -317,9 +425,9 @@ def toggle_link(link_id):
     return redirect(url_for("dashboard"))
 
 
-# ----------------------------------
-# DELETE GENERATED LINK
-# ----------------------------------
+# --------------------------------------------------
+# DELETE LINK
+# --------------------------------------------------
 
 @app.route("/delete/<int:link_id>", methods=["POST"])
 @login_required
@@ -331,7 +439,6 @@ def delete_link(link_id):
         abort(404)
 
     db.session.delete(link)
-
     db.session.commit()
 
     flash("Link deleted successfully.", "success")
@@ -339,9 +446,9 @@ def delete_link(link_id):
     return redirect(url_for("dashboard"))
 
 
-# ----------------------------------
-# LINK VISIT ACTIVITY
-# ----------------------------------
+# --------------------------------------------------
+# LINK ACTIVITY
+# --------------------------------------------------
 
 @app.route("/activity/<int:link_id>")
 @login_required
@@ -368,9 +475,9 @@ def activity(link_id):
     )
 
 
-# ----------------------------------
-# ERROR HANDLER
-# ----------------------------------
+# --------------------------------------------------
+# 404 ERROR
+# --------------------------------------------------
 
 @app.errorhandler(404)
 def not_found(error):
@@ -378,18 +485,9 @@ def not_found(error):
     return "Link not found or inactive.", 404
 
 
-# ----------------------------------
-# CREATE DATABASE TABLES
-# ----------------------------------
-
-with app.app_context():
-
-    db.create_all()
-
-
-# ----------------------------------
-# RUN APPLICATION LOCALLY
-# ----------------------------------
+# --------------------------------------------------
+# RUN APPLICATION
+# --------------------------------------------------
 
 if __name__ == "__main__":
 
