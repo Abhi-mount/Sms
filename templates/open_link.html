@@ -1,15 +1,40 @@
-
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+    <meta name="theme-color" content="#ffffff">
     <title>Send SMS Message</title>
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .sms-open-button {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 16px;
+            margin-top: 25px;
+            background: #168447;
+            color: white;
+            text-align: center;
+            text-decoration: none;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 10px;
+        }
+
+        .sms-open-button:active {
+            background: #106b38;
+        }
+
+        .instruction {
+            text-align: center;
+            margin-top: 18px;
+            line-height: 1.6;
+        }
+    </style>
 </head>
 
 <body>
@@ -21,7 +46,7 @@
     <h1>Your Message Is Ready</h1>
 
     <p class="subtitle">
-        Review the recipient and message before sending.
+        Your SMS message has been prepared.
     </p>
 
     <div class="message-box">
@@ -35,16 +60,30 @@
     </div>
 
     <a href="{{ sms_url }}"
-       class="button full-button">
-        Open Messaging Application
+       class="sms-open-button"
+       id="openSmsButton">
+        Open Messages
     </a>
 
-    <p class="small-text">
-        Review the recipient and message in your messaging
-        application, then press Send yourself.
+    <p class="instruction">
+        Tap the green button if your messaging app does not
+        open automatically. Review your message and press
+        Send yourself.
     </p>
 
 </div>
+
+<script>
+    const smsUrl = {{ sms_url | tojson }};
+
+    // Try to open the messaging application automatically.
+    // The button remains available if the browser blocks it.
+    window.addEventListener("load", function () {
+        setTimeout(function () {
+            window.location.href = smsUrl;
+        }, 700);
+    });
+</script>
 
 </body>
 </html>
