@@ -28,9 +28,7 @@ from flask_login import (
 )
 
 from flask_wtf.csrf import CSRFProtect
-
 from itsdangerous import URLSafeTimedSerializer, BadSignature
-
 from sqlalchemy import inspect, text
 
 from database import db, SMSLink, LinkVisit
@@ -84,9 +82,6 @@ login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = "login"
 
-# Signed confirmation tokens prevent one visitor's
-# confirmation from updating another visitor's record.
-
 confirmation_serializer = URLSafeTimedSerializer(
     app.config["SECRET_KEY"],
     salt="sms-visit-confirmation"
@@ -101,22 +96,52 @@ with app.app_context():
 
     db.create_all()
 
-    # Add confirmed_at to existing databases if missing.
     columns = {
         column["name"]
         for column in inspect(db.engine).get_columns("link_visits")
     }
 
-    if "confirmed_at" not in columns:
+    with db.engine.begin() as connection:
 
-        with db.engine.begin() as connection:
-
+        if "confirmed_at" not in columns:
             connection.execute(
                 text(
                     "ALTER TABLE link_visits "
                     "ADD COLUMN confirmed_at TIMESTAMP NULL"
                 )
             )
+
+        if "reference_number" not in columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE link_visits "
+                    "ADD COLUMN reference_number VARCHAR(6) NULL"
+                )
+            )
+
+
+# --------------------------------------------------
+# GENERATE UNIQUE SIX-DIGIT REFERENCE
+# --------------------------------------------------
+
+def generate_reference_number():
+
+    for attempt in range(100):
+
+        reference = str(
+            secrets.randbelow(900000) + 100000
+        )
+
+        existing = LinkVisit.query.filter_by(
+            reference_number=reference
+        ).first()
+
+        if not existing:
+            return reference
+
+    raise RuntimeError(
+        "Could not generate a unique reference number."
+    )
 
 
 # --------------------------------------------------
@@ -177,9 +202,7 @@ def login():
         )
 
         if valid_username and valid_password:
-
             login_user(Admin(username))
-
             return redirect(url_for("dashboard"))
 
         flash("Invalid username or password.", "error")
@@ -235,40 +258,30 @@ def create_link():
     if request.method == "POST":
 
         phone_number = request.form.get(
-            "phone_number",
-            ""
+            "phone_number", ""
         ).strip()
 
         message = request.form.get(
-            "message",
-            ""
+            "message", ""
         ).strip()
 
         if not phone_number:
-
             flash("Please enter a phone number.", "error")
-
             return redirect(url_for("create_link"))
 
         if len(phone_number) > 255:
-
             flash(
                 "Phone number input must be under 255 characters.",
                 "error"
             )
-
             return redirect(url_for("create_link"))
 
         if not message:
-
             flash("Please enter a message.", "error")
-
             return redirect(url_for("create_link"))
 
         if len(message) > 1000:
-
             flash("Message must be under 1000 characters.", "error")
-
             return redirect(url_for("create_link"))
 
         token = secrets.token_urlsafe(18)
@@ -309,20 +322,20 @@ def open_link(token):
     if not link:
         abort(404)
 
-    # Record this individual visit.
+    # Generate a reference for this individual visit.
+    reference_number = generate_reference_number()
 
     visit = LinkVisit(
         link_id=link.id,
         visited_at=datetime.utcnow(),
-        verification_status="Not confirmed"
+        verification_status="Not confirmed",
+        reference_number=reference_number
     )
 
     db.session.add(visit)
     db.session.commit()
 
-    # Create a signed token for this exact visit.
-    # It expires after 24 hours.
-
+    # Create a signed token for this individual visit.
     confirmation_token = confirmation_serializer.dumps({
         "visit_id": visit.id,
         "link_id": link.id,
@@ -340,7 +353,8 @@ def open_link(token):
         "open_link.html",
         link=link,
         sms_url=sms_url,
-        confirmation_token=confirmation_token
+        confirmation_token=confirmation_token,
+        reference_number=reference_number
     )
 
 
@@ -367,10 +381,7 @@ def confirm_sms(token):
         )
 
     except BadSignature:
-
         abort(400)
-
-    # Confirm that this signed token belongs to this link.
 
     if payload.get("link_token") != token:
         abort(400)
@@ -391,8 +402,6 @@ def confirm_sms(token):
     if not visit or visit.link_id != link.id:
         abort(404)
 
-    # Only update this particular visit.
-
     if visit.verification_status != "SMS confirmed":
 
         visit.verification_status = "SMS confirmed"
@@ -400,7 +409,10 @@ def confirm_sms(token):
 
         db.session.commit()
 
-    return render_template("confirmation.html")
+    return render_template(
+        "confirmation.html",
+        reference_number=visit.reference_number
+    )
 
 
 # --------------------------------------------------

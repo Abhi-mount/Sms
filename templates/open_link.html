@@ -1,40 +1,42 @@
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#ffffff">
 
-    <title>Send SMS Message</title>
+    <title>Send SMS</title>
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 
     <style>
+        .sms-page {
+            max-width: 480px;
+            margin: 40px auto;
+            padding: 25px;
+            text-align: center;
+        }
+
         .sms-open-button {
             display: block;
             width: 100%;
             box-sizing: border-box;
             padding: 16px;
-            margin-top: 25px;
+            margin-top: 20px;
             background: #168447;
             color: white;
-            text-align: center;
             text-decoration: none;
-            font-size: 18px;
+            font-size: 17px;
             font-weight: bold;
             border-radius: 10px;
         }
 
         .confirm-button {
             width: 100%;
-            padding: 15px;
-            margin-top: 15px;
+            padding: 16px;
+            margin-top: 20px;
             background: #2457a7;
             color: white;
             border: none;
@@ -44,49 +46,67 @@
             cursor: pointer;
         }
 
-        .instruction {
-            text-align: center;
-            margin-top: 18px;
+        .reference-box {
+            margin-top: 20px;
+            padding: 18px;
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+
+        .reference-number {
+            font-size: 28px;
+            font-weight: bold;
+            letter-spacing: 5px;
+            color: #2457a7;
+        }
+
+        .instructions {
             line-height: 1.6;
+            color: #555;
+            margin-top: 18px;
         }
     </style>
-
 </head>
 
 <body>
 
-<div class="container public-container">
+<div class="container public-container sms-page">
 
     <div class="logo">SMS</div>
 
-    <h1>Your Message Is Ready</h1>
+    <h1>Send Your Message</h1>
 
     <p class="subtitle">
-        Review your recipient and message before sending.
+        Your messaging application should open automatically.
     </p>
 
     <div class="message-box">
-
         <h3>Recipient Number</h3>
-
         <p>{{ link.phone_number }}</p>
 
         <h3>Message Preview</h3>
-
         <p>{{ link.message }}</p>
-
     </div>
 
-    <a href="{{ sms_url }}"
-       class="sms-open-button">
-
+    <a href="{{ sms_url }}" class="sms-open-button">
         Open Messages
-
     </a>
 
-    <p class="instruction">
-        Tap Open Messages, send the SMS using your
-        messaging application, then return here.
+    <div class="reference-box">
+        <p>Your visit reference number</p>
+
+        <div class="reference-number">
+            {{ reference_number }}
+        </div>
+
+        <p>
+            Keep this number for your records.
+        </p>
+    </div>
+
+    <p class="instructions">
+        After sending your SMS, return to this page
+        and confirm below.
     </p>
 
     <form method="POST"
@@ -100,21 +120,31 @@
                name="confirmation_token"
                value="{{ confirmation_token }}">
 
-        <button type="submit"
-                class="confirm-button">
-
+        <button type="submit" class="confirm-button">
             I've sent the SMS
-
         </button>
 
     </form>
 
-    <p class="instruction">
-        This records your confirmation only.
-        It does not independently verify SMS delivery.
+    <p class="instructions">
+        Confirmation is self-reported and does not
+        independently verify SMS delivery.
     </p>
 
 </div>
+
+<script>
+    // Attempt to open the messaging app once per page session.
+    (function () {
+        const key = "sms_attempted_{{ link.token }}";
+
+        if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, "yes");
+
+            window.location.href = {{ sms_url | tojson }};
+        }
+    })();
+</script>
 
 </body>
 </html>

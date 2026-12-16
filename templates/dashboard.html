@@ -3,9 +3,7 @@
 <html lang="en">
 
 <head>
-
     <meta charset="UTF-8">
-
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
@@ -67,6 +65,17 @@
             font-weight: bold;
         }
 
+        .reference-number {
+            display: inline-block;
+            padding: 6px 10px;
+            background: #eaf1ff;
+            color: #2457a7;
+            border-radius: 6px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            white-space: nowrap;
+        }
+
         .table-wrapper {
             overflow-x: auto;
         }
@@ -85,7 +94,6 @@
             border-radius: 5px;
         }
     </style>
-
 </head>
 
 <body>
@@ -132,7 +140,6 @@
 
     {% endwith %}
 
-
     <h2>Dashboard Overview</h2>
 
     <div class="stats-grid">
@@ -149,7 +156,6 @@
 
     </div>
 
-
     <h2>Generated SMS Links</h2>
 
     <div class="table-wrapper">
@@ -157,7 +163,6 @@
         <table class="dashboard-table">
 
             <thead>
-
                 <tr>
                     <th>ID</th>
                     <th>Message</th>
@@ -166,7 +171,6 @@
                     <th>Status</th>
                     <th>Actions</th>
                 </tr>
-
             </thead>
 
             <tbody>
@@ -255,9 +259,7 @@
 
                             <button class="action-button delete-button"
                                     type="submit">
-
                                 Delete
-
                             </button>
 
                         </form>
@@ -282,7 +284,6 @@
 
     </div>
 
-
     {% if selected_visits is not none %}
 
         <h2>Link Activity</h2>
@@ -299,6 +300,7 @@
 
                     <tr>
                         <th>Visit ID</th>
+                        <th>Reference Number</th>
                         <th>Visit Time</th>
                         <th>Confirmation Status</th>
                         <th>Confirmation Time</th>
@@ -313,6 +315,20 @@
                     <tr>
 
                         <td>{{ visit.id }}</td>
+
+                        <td>
+                            {% if visit.reference_number %}
+
+                                <span class="reference-number">
+                                    {{ visit.reference_number }}
+                                </span>
+
+                            {% else %}
+
+                                Not assigned
+
+                            {% endif %}
+                        </td>
 
                         <td>
                             {{ visit.visited_at.strftime(
@@ -359,7 +375,7 @@
                     {% else %}
 
                     <tr>
-                        <td colspan="4">
+                        <td colspan="5">
                             No visits recorded yet.
                         </td>
                     </tr>
